@@ -1,129 +1,36 @@
-Financial Reasoning Engine
+# Financial Reasoning Engine
 
 A configurable workflow for adapting open-weight language models to structured financial question answering.
 
-This project combines synthetic-data generation, dataset preparation, parameter-efficient supervised fine-tuning, optional preference alignment, evaluation, model export, and an authenticated inference API. The default base checkpoint is Qwen/Qwen2.5-1.5B-Instruct; configurations can also be used with Llama-3.2 and SmolLM2.
+This project combines synthetic-data generation, dataset preparation, parameter-efficient supervised fine-tuning, optional preference alignment, evaluation, model export, and an authenticated inference API. The default base checkpoint is `Qwen/Qwen2.5-1.5B-Instruct`; configurations can also be used with Llama-3.2 and SmolLM2.
 
 The training objective is to improve consistency on quantitative finance tasks where general-purpose instruction models may approximate formulas, omit required compliance language, or return inconsistent response structures.
 
-Scope
+## Scope
 
 The dataset and task templates cover eight financial analysis areas:
 
-
-
-
-
-
-
-Area
-
-
-
-Representative tasks
-
-
-
-
-
-Valuation
-
-
-
-Discounted cash flow, enterprise value, and Gordon Growth terminal value
-
-
-
-
-
-Profitability
-
-
-
-Gross, operating, EBITDA, and net margin analysis
-
-
-
-
-
-Capital structure
-
-
-
-WACC, after-tax cost of debt, equity risk premiums, and hurdle rates
-
-
-
-
-
-DuPont analysis
-
-
-
-Three-part decomposition of return on equity
-
-
-
-
-
-Fixed income
-
-
-
-Macaulay and modified duration, plus basis-point price sensitivity
-
-
-
-
-
-Portfolio risk
-
-
-
-Sharpe ratio, Sortino downside semi-deviation, and Jensen's Alpha
-
-
-
-
-
-Working capital
-
-
-
-DSO, DIO, DPO, and the cash conversion cycle
-
-
-
-
-
-M&A
-
-
-
-Pro-forma earnings, accretion/dilution, and synergy realization
+| Area | Representative tasks |
+| --- | --- |
+| Valuation | Discounted cash flow, enterprise value, and Gordon Growth terminal value |
+| Profitability | Gross, operating, EBITDA, and net margin analysis |
+| Capital structure | WACC, after-tax cost of debt, equity risk premiums, and hurdle rates |
+| DuPont analysis | Three-part decomposition of return on equity |
+| Fixed income | Macaulay and modified duration, plus basis-point price sensitivity |
+| Portfolio risk | Sharpe ratio, Sortino downside semi-deviation, and Jensen's Alpha |
+| Working capital | DSO, DIO, DPO, and the cash conversion cycle |
+| M&A | Pro-forma earnings, accretion/dilution, and synergy realization |
 
 Generated answers are intended to use a consistent four-section format:
 
+1. Executive summary
+2. Quantitative analysis and formulas
+3. Risk and sensitivity analysis
+4. Regulatory and compliance disclaimer
 
+## Workflow
 
-
-
-Executive summary
-
-
-
-Quantitative analysis and formulas
-
-
-
-Risk and sensitivity analysis
-
-
-
-Regulatory and compliance disclaimer
-
-Workflow
-
+```mermaid
 flowchart TD
     A[Seed examples and domain templates] --> B[Synthetic sample generation]
     B --> C[Cleaning and MinHash deduplication]
@@ -138,11 +45,13 @@ flowchart TD
     J --> K[FastAPI inference service]
     K --> L[OpenAI-compatible chat endpoint]
     K --> M[Prediction endpoint and token streaming]
+```
 
 The data preparation stage creates an 80/10/10 train, validation, and test split. The training stage uses PEFT/QLoRA. Evaluation compares the base and adapted models; the orchestration module can initiate another training cycle when configured quality gates are not met. After a successful run, the adapter can be merged into the base checkpoint for serving.
 
-Repository layout
+## Repository layout
 
+```text
 .
 ├── configs/
 │   ├── default_config.yaml       # Main data, training, evaluation, and serving settings
@@ -177,11 +86,13 @@ Repository layout
 ├── requirements.txt
 ├── FINETUNING_VS_PROMPTING_REPORT.md
 └── README.md
+```
 
-Setup
+## Setup
 
 Clone the repository and create an isolated Python environment:
 
+```bash
 # From the project directory
 python -m venv .venv
 
@@ -192,23 +103,29 @@ python -m venv .venv
 source .venv/bin/activate
 
 pip install -r requirements.txt
+```
 
-Run the workflow
+## Run the workflow
 
-Smoke test
+### Smoke test
 
 The mock mode exercises the pipeline and reporting flow without requiring GPU training dependencies:
 
+```bash
 python run_pipeline.py --mode full --mock
+```
 
-Full run
+### Full run
 
 For model training, use an appropriate GPU environment and the main configuration:
 
+```bash
 python run_pipeline.py --mode full --config ./configs/default_config.yaml
+```
 
-Run individual stages
+### Run individual stages
 
+```bash
 python run_pipeline.py --mode generate
 python run_pipeline.py --mode prep
 python run_pipeline.py --mode train
@@ -217,367 +134,98 @@ python run_pipeline.py --mode eval
 python run_pipeline.py --mode merge
 python run_pipeline.py --mode serve
 python run_pipeline.py --mode orchestrate
+```
 
 These stages respectively generate financial examples and preference pairs, prepare the dataset, run supervised fine-tuning, perform DPO alignment, evaluate model outputs, merge the adapter, launch the API, and execute the evaluation-guided retraining loop.
 
-Configuration
-
-The default settings are defined in configs/default_config.yaml.
-
-
-
-
-
-
-
-Setting
-
-
-
-Default
-
-
-
-
-
-Base checkpoint
-
-
-
-Qwen/Qwen2.5-1.5B-Instruct
-
-
-
-
-
-Parameter count
-
-
-
-1.5B
-
-
-
-
-
-Quantization
-
-
-
-4-bit NF4 with double quantization
-
-
-
-
-
-Compute dtype
-
-
-
-bfloat16
-
-
-
-
-
-LoRA rank
-
-
-
-16
-
-
-
-
-
-LoRA alpha
-
-
-
-32
-
-
-
-
-
-LoRA dropout
-
-
-
-0.05
-
-
-
-
-
-Target modules
-
-
-
-q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj
-
-
-
-
-
-Per-device batch size
-
-
-
-2
-
-
-
-
-
-Gradient accumulation
-
-
-
-4 steps (effective batch size: 8)
-
-
-
-
-
-Learning rate
-
-
-
-2.0 × 10⁻⁴
-
-
-
-
-
-Scheduler
-
-
-
-Cosine, with 6% warmup
-
-
-
-
-
-Early stopping
-
-
-
-Validation loss, patience of 3 evaluation steps
+## Configuration
+
+The default settings are defined in `configs/default_config.yaml`.
+
+| Setting | Default |
+| --- | --- |
+| Base checkpoint | `Qwen/Qwen2.5-1.5B-Instruct` |
+| Parameter count | 1.5B |
+| Quantization | 4-bit NF4 with double quantization |
+| Compute dtype | `bfloat16` |
+| LoRA rank | `16` |
+| LoRA alpha | `32` |
+| LoRA dropout | `0.05` |
+| Target modules | `q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj` |
+| Per-device batch size | `2` |
+| Gradient accumulation | `4` steps (effective batch size: 8) |
+| Learning rate | `2.0 × 10⁻⁴` |
+| Scheduler | Cosine, with 6% warmup |
+| Early stopping | Validation loss, patience of 3 evaluation steps |
 
 The configuration files separate the main workflow, 4-bit QLoRA options, and DPO settings. Adjust them to match the selected checkpoint and available hardware.
 
-Tests
+## Tests
 
 Run the unit and integration test suite with:
 
+```bash
 python -m unittest discover -s tests
+```
 
 The tests cover configuration parsing, data preparation, pipeline smoke execution, and API authentication and endpoints.
 
-Evaluation
+## Evaluation
 
 The evaluation module reports text-overlap metrics, numerical accuracy, response-format adherence, disclaimer coverage, and inference latency.
 
-
-
-Important: The figures below are illustrative output from --mock pipeline-verification mode. They are hardcoded placeholder metrics, not results from an actual fine-tuning run.
-
-
-
-
-
-
-
-Measure
-
-
-
-Base model
-
-
-
-Adapted model
-
-
-
-Reported change
-
-
-
-
-
-ROUGE-1 (token-overlap approximation)
-
-
-
-0.4120
-
-
-
-0.8845
-
-
-
-+47.2%
-
-
-
-
-
-ROUGE-2 (bigram-overlap approximation)
-
-
-
-0.2185
-
-
-
-0.7420
-
-
-
-+52.3%
-
-
-
-
-
-ROUGE-L (LCS approximation)
-
-
-
-0.3240
-
-
-
-0.8160
-
-
-
-+49.2%
-
-
-
-
-
-BLEU-4 (precision approximation)
-
-
-
-0.2810
-
-
-
-0.7680
-
-
-
-+48.7%
-
-
-
-
-
-Numerical accuracy (±1%)
-
-
-
-62.5%
-
-
-
-96.5%
-
-
-
-+34.0%
-
-
-
-
-
-Response-format adherence
-
-
-
-45.0%
-
-
-
-98.0%
-
-
-
-+53.0%
-
-
-
-
-
-Compliance-disclaimer rate
-
-
-
-30.0%
-
-
-
-100.0%
-
-
-
-+70.0%
-
-
-
-
-
-Average inference latency
-
-
-
-385.4 ms
-
-
-
-312.8 ms
-
-
-
-−72.6 ms
-
-The ROUGE and BLEU values are lightweight token-overlap and harmonic-F1 approximations produced by compute_token_f1_rouge() for dependency-light testing. They are not measurements from the formal rouge_score or sacrebleu implementations. The mock figures should not be used to claim model-quality improvements or production performance.
-
-Inference API
-
-The service in src/serve.py exposes authenticated prediction and chat endpoints, with configurable CORS and streaming support.
+> **Important:** The figures below are illustrative output from `--mock` pipeline-verification mode. They are hardcoded placeholder metrics, not results from an actual fine-tuning run.
+
+| Measure | Base model | Adapted model | Reported change |
+| --- | ---: | ---: | ---: |
+| ROUGE-1 (token-overlap approximation) | 0.4120 | 0.8845 | +47.2% |
+| ROUGE-2 (bigram-overlap approximation) | 0.2185 | 0.7420 | +52.3% |
+| ROUGE-L (LCS approximation) | 0.3240 | 0.8160 | +49.2% |
+| BLEU-4 (precision approximation) | 0.2810 | 0.7680 | +48.7% |
+| Numerical accuracy (±1%) | 62.5% | 96.5% | +34.0% |
+| Response-format adherence | 45.0% | 98.0% | +53.0% |
+| Compliance-disclaimer rate | 30.0% | 100.0% | +70.0% |
+| Average inference latency | 385.4 ms | 312.8 ms | −72.6 ms |
+
+The ROUGE and BLEU values are lightweight token-overlap and harmonic-F1 approximations produced by `compute_token_f1_rouge()` for dependency-light testing. They are not measurements from the formal `rouge_score` or `sacrebleu` implementations. The mock figures should not be used to claim model-quality improvements or production performance.
+
+## Inference API
+
+The service in `src/serve.py` exposes authenticated prediction and chat endpoints, with configurable CORS and streaming support.
 
 Set an API key and start the service:
 
+```bash
 export FINQA_API_KEY="your-secret-key"
 python run_pipeline.py --mode serve --port 8000
+```
 
 On Windows PowerShell, set the environment variable with:
 
+```powershell
 $env:FINQA_API_KEY = "your-secret-key"
+```
 
 The interactive API documentation is available at:
 
+```text
 http://localhost:8000/docs
+```
 
-Requests must authenticate using either X-API-Key or Authorization: Bearer <key>.
+Requests must authenticate using either `X-API-Key` or `Authorization: Bearer <key>`.
 
-Single-question prediction
+### Single-question prediction
 
+```bash
 curl -X POST http://localhost:8000/predict \
   -H "Content-Type: application/json" \
   -H "X-API-Key: your-secret-key" \
   -d '{"question": "Calculate WACC for a firm with $600M Equity (Cost 11.5%) and $400M Debt (Cost 6.5%, Tax 25%)."}'
+```
 
-OpenAI-compatible chat completion
+### OpenAI-compatible chat completion
 
+```bash
 curl -X POST http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer your-secret-key" \
@@ -591,21 +239,26 @@ curl -X POST http://localhost:8000/v1/chat/completions \
     ],
     "temperature": 0.2
   }'
+```
 
-Health check
+### Health check
 
+```bash
 curl http://localhost:8000/health
+```
 
-Preference alignment
+## Preference alignment
 
 The optional DPO stage uses preference pairs to favor structured, policy-conscious answers over examples that reach unsupported conclusions or omit disclaimers. It performs this alignment without requiring a separate reward model.
 
 Run it with the dedicated configuration:
 
+```bash
 python run_pipeline.py --mode dpo --config ./configs/dpo_config.yaml
+```
 
-For additional discussion of fine-tuning trade-offs, token overhead, and failure modes, see [FINETUNING_VS_PROMPTING_REPORT.md](./FINETUNING_VS_PROMPTING_REPORT.md).
+For additional discussion of fine-tuning trade-offs, token overhead, and failure modes, see [`FINETUNING_VS_PROMPTING_REPORT.md`](./FINETUNING_VS_PROMPTING_REPORT.md).
 
-License
+## License
 
 Released under the MIT License.
